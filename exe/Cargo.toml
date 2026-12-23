@@ -1,0 +1,12 @@
+[package]
+name = "clearbar"
+version = "1.2.0"
+edition = "2021"
+description = "讓 Windows 11 工作列透明，右側狀態列保持清楚"
+
+[[bin]]
+name = "ClearBar"
+path = "src/main.rs"
+
+[dependencies]
+windows-link = "0.101"

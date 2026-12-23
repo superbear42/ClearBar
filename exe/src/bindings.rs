@@ -16,6 +16,7 @@ windows_link::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
 windows_link::link!("kernel32.dll" "system" fn GetModuleFileNameW(hmodule : HMODULE, lpfilename : PWSTR, nsize : DWORD) -> DWORD);
 windows_link::link!("kernel32.dll" "system" fn GetProcAddress(hmodule : HMODULE, lpprocname : PCSTR) -> FARPROC);
 windows_link::link!("kernel32.dll" "system" fn GetTickCount64() -> ULONGLONG);
+windows_link::link!("kernel32.dll" "system" fn GetUserDefaultUILanguage() -> LANGID);
 windows_link::link!("user32.dll" "system" fn GetWindowThreadProcessId(hwnd : HWND, lpdwprocessid : LPDWORD) -> DWORD);
 windows_link::link!("kernel32.dll" "system" fn GetWindowsDirectoryW(lpbuffer : PWSTR, usize : UINT) -> UINT);
 windows_link::link!("kernel32.dll" "system" fn LoadLibraryW(lplibfilename : PCWSTR) -> HMODULE);
@@ -87,6 +88,7 @@ pub struct HWND__ {
 }
 pub type INT = i32;
 pub type INT_PTR = isize;
+pub type LANGID = u16;
 pub type LONG = i32;
 pub type LPARAM = isize;
 pub type LPCVOID = *const core::ffi::c_void;

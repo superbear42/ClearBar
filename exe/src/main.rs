@@ -22,7 +22,15 @@ macro_rules! w {
     }};
 }
 
-const TITLE: &str = "透明工作列";
+/// 開機啟動項目的名稱。不分語言都用同一個，換語言才不會找不到。
+const RUN_NAME: &str = "透明工作列";
+/// 介面文字：Windows 顯示語言是中文就用前者，其他語言用後者。
+macro_rules! t {
+    ($zh:expr, $en:expr $(,)?) => {
+        if chinese() { w!($zh) } else { w!($en) }
+    };
+}
+
 const APP_KEY: &str = "Software\\ClearBar";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
@@ -31,7 +39,7 @@ const MSG_APPLY: u32 = 0x8001;
 const MSG_RESTORE: u32 = 0x8002;
 const MSG_STATUS: u32 = 0x8003;
 const MSG_VERSION: u32 = 0x8004;
-/// 1.2，要和 dll 一致。
+/// 外觀部分（dll）的版本，要和 dll/src/bar.rs 一致。1.3 只改了這個 exe，所以還是 12。
 const VERSION: usize = 12;
 const FOUND_BACKGROUND: usize = 1;
 const FOUND_TRAY: usize = 2;
@@ -63,13 +71,22 @@ extern "system" fn start() -> ! {
                 }
             }
             if !alone {
-                warn(w!("舊版「透明工作列」沒有回應，請到工作管理員結束 ClearBar，再重新打開。"));
+                warn(t!(
+                    "舊版「透明工作列」沒有回應，請到工作管理員結束 ClearBar，再重新打開。",
+                    "The older version of ClearBar is not responding. End it in Task Manager, then open this one again.",
+                ));
                 ExitProcess(0);
             }
         }
         run();
         ExitProcess(0)
     }
+}
+
+/// 語言代碼的低 10 位元是主要語言，繁體、簡體都算中文。
+fn chinese() -> bool {
+    const LANG_CHINESE: u16 = 0x04;
+    unsafe { GetUserDefaultUILanguage() & 0x3FF == LANG_CHINESE }
 }
 
 /// 同一時間只能有一份在執行。成功就一直佔住，直到程式結束。
@@ -101,24 +118,40 @@ unsafe fn old_version_attached() -> bool {
 
 unsafe fn run() {
     if translucent_tb_running() {
-        warn(w!("TranslucentTB 還在執行，兩個工具不能同時使用。\n\n\
+        warn(t!(
+            "TranslucentTB 還在執行，兩個工具不能同時使用。\n\n\
             請先在右下角的 TranslucentTB 圖示按右鍵，把它結束，再重新打開「透明工作列」。\n\
-            也記得關掉它的開機自動啟動，不然下次開機又會碰到。"));
+            也記得關掉它的開機自動啟動，不然下次開機又會碰到。",
+            "TranslucentTB is still running, and the two cannot be used together.\n\n\
+            Right-click the TranslucentTB icon near the clock and exit it, then open ClearBar again.\n\
+            Also turn off its option to start with Windows, or this will happen again next time.",
+        ));
         return;
     }
     // TranslucentTB 關掉後，它的元件還會留在檔案總管裡佔住位置，重開檔案總管才會清掉。
     if exists(OpenEventW(SYNCHRONIZE, 0, w!("TTBTAP_Ready")))
-        && !ask_restart_explorer(w!("TranslucentTB 雖然關了，但還有一部分留在檔案總管裡。\n\n\
+        && !ask_restart_explorer(t!(
+            "TranslucentTB 雖然關了，但還有一部分留在檔案總管裡。\n\n\
             要現在重新啟動檔案總管嗎？\n\
-            工作列會消失幾秒再回來，已打開的資料夾視窗會被關掉，其他程式不受影響。"))
+            工作列會消失幾秒再回來，已打開的資料夾視窗會被關掉，其他程式不受影響。",
+            "TranslucentTB has been closed, but part of it is still loaded in File Explorer.\n\n\
+            Restart File Explorer now?\n\
+            The taskbar will disappear for a few seconds and open folder windows will close. \
+            Other programs are not affected.",
+        ))
     {
         return;
     }
 
     // dll 載入後要等檔案總管重開才能換新的。
     if old_version_attached()
-        && !ask_restart_explorer(w!("要換成新版，需要重新啟動檔案總管。現在要重新啟動嗎？\n\n\
-            工作列會消失幾秒再回來，已打開的資料夾視窗會被關掉，其他程式不受影響。"))
+        && !ask_restart_explorer(t!(
+            "要換成新版，需要重新啟動檔案總管。現在要重新啟動嗎？\n\n\
+            工作列會消失幾秒再回來，已打開的資料夾視窗會被關掉，其他程式不受影響。",
+            "File Explorer has to restart to switch to the new version. Restart it now?\n\n\
+            The taskbar will disappear for a few seconds and open folder windows will close. \
+            Other programs are not affected.",
+        ))
     {
         return;
     }
@@ -135,8 +168,13 @@ unsafe fn run() {
         match attach() {
             Attached::Fully => {}
             // 透明已經生效，只是沒有底色：提醒一次，繼續執行。
-            Attached::WithoutTray if first => warn(w!("工作列已經變透明，但找不到右側狀態列，\
-                所以沒辦法加玻璃底板。\n\n可能是 Windows 更新改了工作列的結構。")),
+            Attached::WithoutTray if first => warn(t!(
+                "工作列已經變透明，但找不到右側狀態列，所以沒辦法加玻璃。\n\n\
+                可能是 Windows 更新改了工作列的結構。",
+                "The taskbar is now transparent, but the notification area was not found, \
+                so the glass could not be added.\n\n\
+                A Windows update may have changed how the taskbar is built.",
+            )),
             Attached::WithoutTray => {}
             Attached::Failed(message) => {
                 send(MSG_RESTORE, 0);
@@ -161,8 +199,12 @@ unsafe fn run() {
 
         // 檔案總管結束了。如果才剛掛上去就結束，很可能是我們造成的，不要再試。
         if GetTickCount64() - started < 60_000 {
-            warn(w!("檔案總管在套用後不到一分鐘就重新啟動了。\n\n\
-                為了安全，「透明工作列」已經自動停止，工作列會維持 Windows 原本的樣子。"));
+            warn(t!(
+                "檔案總管在套用後不到一分鐘就重新啟動了。\n\n\
+                為了安全，「透明工作列」已經自動停止，工作列會維持 Windows 原本的樣子。",
+                "File Explorer restarted less than a minute after the change was applied.\n\n\
+                To be safe, ClearBar has stopped itself. The taskbar will keep its normal look.",
+            ));
             return;
         }
     }
@@ -218,9 +260,14 @@ unsafe fn attach() -> Attached {
     if status & FOUND_BACKGROUND != 0 {
         return Attached::WithoutTray;
     }
-    Attached::Failed(w!("連不上工作列，外觀沒有改變。\n\n\
+    Attached::Failed(t!(
+        "連不上工作列，外觀沒有改變。\n\n\
         可能有其他美化工作列的程式（例如 Windhawk、ExplorerBlurMica）佔用中，或剛剛才關掉。\n\
-        請關掉它們，登出 Windows 再登入一次，然後重新打開。"))
+        請關掉它們，登出 Windows 再登入一次，然後重新打開。",
+        "Could not connect to the taskbar, so nothing was changed.\n\n\
+        Another taskbar customizer (such as Windhawk or ExplorerBlurMica) may be using it, or was only just closed.\n\
+        Close it, sign out of Windows and back in, then open ClearBar again.",
+    ))
 }
 
 unsafe fn inject() -> Result<(), *const u16> {
@@ -230,11 +277,17 @@ unsafe fn inject() -> Result<(), *const u16> {
     path.append(".dll");
     let module = LoadLibraryW(path.as_ptr());
     if module.is_null() {
-        return Err(w!("找不到搭配的 dll 檔。\n\n\
-            它必須和這個程式放在同一個資料夾，而且檔名相同（只有副檔名不一樣）。"));
+        return Err(t!(
+            "找不到搭配的 dll 檔。\n\n\
+            它必須和這個程式放在同一個資料夾，而且檔名相同（只有副檔名不一樣）。",
+            "The matching .dll file was not found.\n\n\
+            It must be in the same folder as this program and have the same name, apart from the extension.",
+        ));
     }
-    let failed = Err(w!("沒辦法連接檔案總管，外觀沒有改變。\n\n\
-        可能被防毒軟體擋下來了。"));
+    let failed = Err(t!(
+        "沒辦法連接檔案總管，外觀沒有改變。\n\n可能被防毒軟體擋下來了。",
+        "Could not connect to File Explorer, so nothing was changed.\n\nAntivirus software may have blocked it.",
+    ));
     let taskbar = FindWindowW(w!("Shell_TrayWnd"), null());
     let thread = GetWindowThreadProcessId(taskbar, null_mut());
     let Some(function) = GetProcAddress(module, c"Hook".as_ptr().cast()) else { return failed };
@@ -284,25 +337,25 @@ unsafe fn menu() {
     const QUIT: usize = 1001;
     // 選項編號 = 濃度 + 1（0 代表什麼都沒選）
     let shades = [
-        (0, w!("不要玻璃（全部透明）")),
-        (50, w!("淡")),
-        (DEFAULT_SHADE, w!("中（建議）")),
-        (85, w!("深")),
-        (100, w!("不透明")),
+        (0, t!("不要玻璃（全部透明）", "No glass (fully transparent)")),
+        (50, t!("淡", "Light")),
+        (DEFAULT_SHADE, t!("中（建議）", "Medium (recommended)")),
+        (85, t!("深", "Dark")),
+        (100, t!("不透明", "Solid")),
     ];
 
     let current = shade();
     let startup = startup_enabled();
     let menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_GRAYED, 0, w!("右側玻璃濃度"));
+    AppendMenuW(menu, MF_GRAYED, 0, t!("右側玻璃濃度", "Glass strength"));
     for (value, label) in shades {
         let checked = if value == current { MF_CHECKED } else { 0 };
         AppendMenuW(menu, checked, value as usize + 1, label);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
-    AppendMenuW(menu, if startup { MF_CHECKED } else { 0 }, STARTUP, w!("開機自動啟動"));
+    AppendMenuW(menu, if startup { MF_CHECKED } else { 0 }, STARTUP, t!("開機自動啟動", "Start with Windows"));
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
-    AppendMenuW(menu, 0, QUIT, w!("還原工作列並結束"));
+    AppendMenuW(menu, 0, QUIT, t!("還原工作列並結束", "Restore taskbar and quit"));
 
     // 選單需要一個自己的視窗，點旁邊才會正常關掉
     const WS_POPUP: u32 = 0x8000_0000;
@@ -353,14 +406,14 @@ unsafe fn save_shade(value: u32) {
 unsafe fn startup_enabled() -> bool {
     const RRF_RT_REG_SZ: u32 = 0x2;
     RegGetValueW(
-        HKEY_CURRENT_USER, w!(RUN_KEY), w!(TITLE), RRF_RT_REG_SZ,
+        HKEY_CURRENT_USER, w!(RUN_KEY), w!(RUN_NAME), RRF_RT_REG_SZ,
         null_mut(), null_mut(), null_mut(),
     ) == 0
 }
 
 unsafe fn set_startup(enable: bool) {
     if !enable {
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(RUN_KEY), w!(TITLE));
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(RUN_KEY), w!(RUN_NAME));
         return;
     }
     const REG_SZ: u32 = 1;
@@ -374,7 +427,7 @@ unsafe fn set_startup(enable: bool) {
         *slot = unit;
         length += 2;
     }
-    RegSetKeyValueW(HKEY_CURRENT_USER, w!(RUN_KEY), w!(TITLE), REG_SZ, command.as_ptr().cast(), length);
+    RegSetKeyValueW(HKEY_CURRENT_USER, w!(RUN_KEY), w!(RUN_NAME), REG_SZ, command.as_ptr().cast(), length);
 }
 
 // ───────────── TranslucentTB 與檔案總管 ─────────────
@@ -394,7 +447,7 @@ unsafe fn ask_restart_explorer(question: *const u16) -> bool {
     const MB_ICONQUESTION: u32 = 0x20;
     const MB_SETFOREGROUND: u32 = 0x1_0000;
     const IDYES: i32 = 6;
-    if MessageBoxW(null_mut(), question, w!(TITLE), MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES {
+    if MessageBoxW(null_mut(), question, t!("透明工作列", "ClearBar"), MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES {
         return false;
     }
     const PROCESS_TERMINATE: u32 = 0x1;
@@ -424,7 +477,7 @@ unsafe fn ask_restart_explorer(question: *const u16) -> bool {
 unsafe fn warn(message: *const u16) {
     const MB_ICONWARNING: u32 = 0x30;
     const MB_SETFOREGROUND: u32 = 0x1_0000;
-    MessageBoxW(null_mut(), message, w!(TITLE), MB_ICONWARNING | MB_SETFOREGROUND);
+    MessageBoxW(null_mut(), message, t!("透明工作列", "ClearBar"), MB_ICONWARNING | MB_SETFOREGROUND);
 }
 
 // ───────────── 路徑與文字小工具 ─────────────

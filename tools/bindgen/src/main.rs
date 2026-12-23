@@ -80,7 +80,7 @@ fn main() {
         "FindWindowW", "FindWindowExW", "GetWindowThreadProcessId", "SendNotifyMessageW", "SendMessageTimeoutW",
         "PostMessageW", "MessageBoxW", "CreateWindowExW", "DestroyWindow", "SetForegroundWindow", "GetCursorPos",
         "CreatePopupMenu", "AppendMenuW", "TrackPopupMenu", "DestroyMenu",
-        "RegGetValueW", "RegSetKeyValueW", "RegDeleteKeyValueW", "ShellExecuteW",
+        "RegGetValueW", "RegSetKeyValueW", "RegDeleteKeyValueW", "ShellExecuteW", "GetUserDefaultUILanguage",
     ]);
     b.output(format!("{root}/exe/src/bindings.rs"));
     b.write();
